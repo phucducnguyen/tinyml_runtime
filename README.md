@@ -158,3 +158,32 @@ writes a JSON array of scalar int8 inference results in evaluation order.
 The caller owns partition selection and normalization. Test with
 `cargo test --locked --all-targets`. The Emergence Lab occupancy experiment
 uses this interface to evaluate two trained readouts with shared noisy inputs.
+
+### Check Thumb arithmetic without a board, 2026-12-16
+
+Run `python3 virtual_mcu/check.py` from the repository root on Linux. This
+optional offline check uses the cached Cargo dependencies, Python 3.8+,
+Clang with Arm support, `llvm-nm`, `llvm-size`, `ld.lld` (the Rust toolchain
+copy also works), and `qemu-arm-static` or `qemu-arm` with Cortex-M7 support.
+Inspect the generated inputs, objects and executable in `target/virtual_mcu/`.
+
+The script runs the Rust calibration CLI and fine sensor profile, then builds
+a separate [C port](virtual_mcu/kernel.c) of the fixture's two dense layers
+and ReLUs. Only model parameters and input pairs go into the executable.
+QEMU user mode runs the Thumb code with the Cortex-M7 CPU model and a
+double-precision FPU. A Linux syscall harness returns the final scores for
+comparison on the host. With Rust 1.98.1, Clang 23.1.5 and QEMU 11.1.3,
+all 8,192 f32 outputs matched bit for bit across both scale settings.
+
+| Clang `-Oz` target | Kernel object `.text` | External helpers | Check |
+| --- | ---: | --- | --- |
+| Cortex-M0, soft float | 334 bytes | 11 | Compile only |
+| Cortex-M4, FPv4-SP | 438 bytes | 9 | Compile only |
+| Cortex-M7, FPv5-D16 | 340 bytes | 0 | Execute in QEMU |
+
+Both smaller targets require double-precision software helpers and `round`.
+Object sizes exclude those helpers, the model, harness and startup code.
+These numbers cannot establish total firmware size or relative speed.
+The comparison covers final outputs on this grid only. The Rust runtime
+runs on the host. Board startup, peripherals, timing and energy remain
+untested.
