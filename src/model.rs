@@ -19,6 +19,38 @@ impl SimpleModel {
         }
     }
 
+    pub(crate) fn validate_input(&self, input: &[f32]) -> Result<(), String> {
+        if input.is_empty() || !input.iter().all(|x| x.is_finite()) {
+            return Err("expected a nonempty input of finite numbers".into());
+        }
+        let mut width = input.len();
+        for (i, layer) in self.layers.iter().enumerate() {
+            if let Layer::Dense { weights, bias, .. } = layer {
+                if weights.is_empty() || weights.len() != bias.len() {
+                    return Err(format!(
+                        "layer {i} needs a nonempty matrix and one bias per row"
+                    ));
+                }
+                for (j, (row, b)) in weights.iter().zip(bias).enumerate() {
+                    if row.len() != width {
+                        return Err(format!(
+                            "layer {i} row {j} has {} weights, expected {}",
+                            row.len(),
+                            width
+                        ));
+                    }
+                    if !b.is_finite() || !row.iter().all(|x| x.is_finite()) {
+                        return Err(format!(
+                            "layer {i} row {j} contains nonfinite weights or bias"
+                        ));
+                    }
+                }
+                width = weights.len();
+            }
+        }
+        Ok(())
+    }
+
     /// Convenience API for trusted models. Use try_predict for external data.
     pub fn predict(&self, input: Vec<f32>) -> Vec<f32> {
         self.try_predict(&input).expect("invalid inference")
@@ -29,9 +61,7 @@ impl SimpleModel {
         if !valid_scale(self.input_scale) {
             return Err("input_scale must be finite and positive".into());
         }
-        if input.is_empty() || !input.iter().all(|x| x.is_finite()) {
-            return Err("expected a nonempty input of finite numbers".into());
-        }
+        self.validate_input(input)?;
         if !self.layers.iter().any(|l| matches!(l, Layer::Dense { .. })) {
             return Ok(if self.layers.is_empty() {
                 input.to_vec()
@@ -54,25 +84,6 @@ impl SimpleModel {
                         return Err(format!(
                             "layer {i} requires finite, positive weight_scale and output_scale"
                         ));
-                    }
-                    if weights.is_empty() || weights.len() != bias.len() {
-                        return Err(format!(
-                            "layer {i} needs a nonempty matrix and one bias per row"
-                        ));
-                    }
-                    for (j, (row, b)) in weights.iter().zip(bias).enumerate() {
-                        if row.len() != current.len() {
-                            return Err(format!(
-                                "layer {i} row {j} has {} weights, expected {}",
-                                row.len(),
-                                current.len()
-                            ));
-                        }
-                        if !b.is_finite() || !row.iter().all(|x| x.is_finite()) {
-                            return Err(format!(
-                                "layer {i} row {j} contains nonfinite weights or bias"
-                            ));
-                        }
                     }
                     dense_into(
                         &current,

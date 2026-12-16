@@ -1,6 +1,6 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Deserialize, Debug)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
 #[serde(tag = "type")]
 pub enum Layer {
     #[serde(rename = "dense")]
@@ -14,7 +14,7 @@ pub enum Layer {
     Relu,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct RawModel {
     pub input: Vec<f32>,
     pub input_scale: f32,

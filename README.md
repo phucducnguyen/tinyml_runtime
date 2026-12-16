@@ -16,6 +16,52 @@ Float reference [2.1999998]
 Int8 inference [2.2]
 ```
 
+## Fit scales from representative inputs
+
+Run the included comparison, then export a calibrated copy of the network.
+Use a new output filename. Shell redirection truncates an existing file.
+
+```sh
+cargo run --locked --example evaluate
+cargo run --locked --bin calibrate -- examples/model.json examples/calibration.json > target/fitted.json
+cargo run --locked --bin infer -- target/fitted.json
+```
+
+For your own model, supply a JSON array of nonempty input vectors with the same
+width as the network. Use finite values with the same preprocessing and typical
+range as deployment inputs. Keep evaluation inputs separate. The CLI preserves
+the model's embedded input and checks that inference works on it after fitting.
+Only the supplied calibration vectors determine the activation ranges.
+
+In Rust, `model.calibrate(&samples)` returns a new model and leaves the original
+unchanged. `model.try_predict_float(&input)` computes the unquantized reference.
+Calibration replaces the model's input scale and every dense weight and output
+scale. Each tensor gets its own largest absolute value divided by 127. Dense
+outputs are observed **before ReLU** because the runtime rounds them there.
+A zero range uses scale 1. Underflow is guarded with the smallest positive f32.
+Rare extremes can reduce precision across the tensor. Values outside the fitted
+range can still clip.
+
+### Held-out comparison, 2026-12-15
+
+The [demo](examples/evaluate.rs) fits on the nine combinations of −4, 0 and 4
+in [calibration.json](examples/calibration.json). It then compares the fixed
+scales in [model.json](examples/model.json) with the fitted ones on a disjoint
+16 × 16 grid from −3.75 to 3.75 in steps of 0.5. Each row reports mean absolute
+error against the same network's f32 output.
+
+| Synthetic input region | Outputs | Fixed | Calibrated |
+| --- | ---: | ---: | ---: |
+| Both magnitudes ≤ 2 | 64 | 0.01109 | 0.00979 |
+| Either magnitude > 2 | 192 | 0.22753 | 0.00912 |
+| Full grid | 256 | 0.17342 | 0.00929 |
+
+Most of the improvement comes from larger inputs. The original example
+`[1, 2]` illustrates a cost of covering a wider range. Its output moves from
+2.2 to 2.23937 against a float reference of 2.1999998. This synthetic
+comparison measures numerical agreement for one model. Task accuracy, energy
+and device latency require separate measurements.
+
 ## Model format and numerical conventions
 
 Start with [examples/model.json](examples/model.json). Supply a nonempty vector
