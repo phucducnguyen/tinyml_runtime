@@ -147,3 +147,14 @@ Using the second input as a cheap wake signal with cutoff 1.5 retained all
 52 float scores at or above 1.5 on the original grid. The finer grid rejects
 13 of 868 such scores. This illustrates the sensitivity of a threshold test
 to sampling resolution. Both grids use the same synthetic network.
+
+### Score a separate batch, 2026-12-15
+
+Build with `cargo build --locked --release --example score_batch`. The example
+reads one JSON object from stdin with three arrays. Supply `layers` as in
+the model format above, and `calibration` and `evaluation` as separate
+arrays of input vectors. It calibrates only on the first partition and
+writes a JSON array of scalar int8 inference results in evaluation order.
+The caller owns partition selection and normalization. Test with
+`cargo test --locked --all-targets`. The Emergence Lab occupancy experiment
+uses this interface to evaluate two trained readouts with shared noisy inputs.
