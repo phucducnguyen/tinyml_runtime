@@ -62,6 +62,30 @@ Most of the improvement comes from larger inputs. The original example
 comparison measures numerical agreement for one model. Task accuracy, energy
 and device latency require separate measurements.
 
+### Export the sensor simulation profile
+
+Run the [exporter](examples/sensor_profile.rs) from the repository root. Use a
+fresh output path to preserve previous snapshots. The offline command requires
+the locked Cargo dependencies to be cached.
+
+```sh
+cargo run --offline --locked --quiet --example sensor_profile > target/sensor-profile.json
+```
+
+The exporter and `evaluate` share the [same inference pass](examples/held_out/mod.rs).
+Schema 1 has a `samples` array with 256 rows. Each row contains `input` as
+`[x, y]`, the f32 output `reference`, and the two dequantized int8 outputs
+`fixed` and `calibrated`. Both axes increase from −3.75 through 3.75 by
+0.5 with y varying fastest. The grid order is arbitrary for scheduling purposes.
+It conveys no temporal information.
+
+The embedded inputs come from the synthetic grid above. The exporter uses
+[model.json](examples/model.json) and [calibration.json](examples/calibration.json)
+at build time and rejects overlap with calibration. Record the Git commit and
+output hash with a simulation snapshot. The profile measures numerical
+agreement on this host. It supplies no sensor observations, labels, device
+costs or timing data. Simulations must specify those assumptions separately.
+
 ## Model format and numerical conventions
 
 Start with [examples/model.json](examples/model.json). Supply a nonempty vector
