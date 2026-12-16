@@ -1,4 +1,4 @@
-use crate::quant::{quantize, dequantize};
+use crate::quant::{dequantize, quantize, round_to_i8};
 
 pub fn dense_layer(input: &[f32], weights: &[Vec<f32>], bias: &[f32]) -> Vec<f32> {
     let mut output = vec![0.0; weights.len()];
@@ -23,20 +23,43 @@ pub fn quantized_dense_layer(
     output_scale: f32,
 ) -> Vec<f32> {
     let quant_input: Vec<i8> = input.iter().map(|&x| quantize(x, input_scale)).collect();
-    let mut quant_output: Vec<i32> = vec![0; weights.len()];
-
-    for (i, row) in weights.iter().enumerate() {
-        let quant_weights: Vec<i8> = row.iter().map(|&w| quantize(w, weight_scale)).collect();
-        let mut sum: i32 = 0;
-        for (j, &wq) in quant_weights.iter().enumerate() {
-            sum += (wq as i32) * (quant_input[j] as i32);
-        }
-        let bias_q = quantize(bias[i], output_scale) as i32;
-        quant_output[i] = sum + bias_q;
-    }
-
-    quant_output
-        .iter()
-        .map(|&x| dequantize(x as i8, output_scale))
+    let mut output = Vec::with_capacity(weights.len());
+    dense_into(
+        &quant_input,
+        weights,
+        bias,
+        input_scale,
+        weight_scale,
+        output_scale,
+        &mut output,
+    );
+    output
+        .into_iter()
+        .map(|x| dequantize(x, output_scale))
         .collect()
+}
+
+pub(crate) fn dense_into(
+    input: &[i8],
+    weights: &[Vec<f32>],
+    bias: &[f32],
+    input_scale: f32,
+    weight_scale: f32,
+    output_scale: f32,
+    output: &mut Vec<i8>,
+) {
+    assert_eq!(weights.len(), bias.len());
+    let product_scale = f64::from(input_scale) * f64::from(weight_scale);
+    output.clear();
+    for (row, &offset) in weights.iter().zip(bias) {
+        assert_eq!(row.len(), input.len());
+        let dot: i64 = input
+            .iter()
+            .zip(row)
+            .map(|(&x, &w)| i64::from(x) * i64::from(quantize(w, weight_scale)))
+            .sum();
+        // Bias is stored in real units. Round only once, after the addition.
+        let value = dot as f64 * product_scale + f64::from(offset);
+        output.push(round_to_i8(value / f64::from(output_scale)));
+    }
 }
