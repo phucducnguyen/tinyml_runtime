@@ -23,17 +23,24 @@ fn scalar(output: Vec<f32>) -> Result<f32, String> {
 }
 
 pub fn profile() -> Result<Profile, String> {
+    grid(16)
+}
+
+pub fn grid(side: usize) -> Result<Profile, String> {
+    if !matches!(side, 16 | 64) {
+        return Err("expected 16 or 64 points per axis".into());
+    }
     let raw: RawModel =
         serde_json::from_str(include_str!("../model.json")).map_err(|e| e.to_string())?;
     let calibration: Vec<Vec<f32>> =
         serde_json::from_str(include_str!("../calibration.json")).map_err(|e| e.to_string())?;
     let fixed = SimpleModel::new(raw.layers, raw.input_scale);
     let fitted = fixed.calibrate(&calibration)?;
-    let mut samples = Vec::with_capacity(256);
-    // Midpoints of half-unit bins on each axis of [-4, 4].
-    let axis = |i: usize| i as f32 * 0.5 - 3.75;
-    for x in (0..16).map(axis) {
-        for y in (0..16).map(axis) {
+    let mut samples = Vec::with_capacity(side * side);
+    // Midpoints of equal-width bins on each axis of [-4, 4].
+    let axis = |i: usize| (i as f32 + 0.5) * (8.0 / side as f32) - 4.0;
+    for x in (0..side).map(axis) {
+        for y in (0..side).map(axis) {
             let input = [x, y];
             if calibration.iter().any(|s| s == &input) {
                 return Err(format!("held-out input {input:?} appears in calibration"));

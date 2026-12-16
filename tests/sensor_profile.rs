@@ -28,3 +28,20 @@ fn exported_samples_cover_the_grid_in_order_and_match_the_benchmark() {
     assert_eq!(format!("{:.5}", fixed / 256.0), "0.17342");
     assert_eq!(format!("{:.5}", calibrated / 256.0), "0.00929");
 }
+
+#[test]
+fn fine_inputs_are_disjoint_and_expose_missed_alerts() {
+    let fine = held_out::grid(64).unwrap();
+    assert_eq!(fine.samples.len(), 4096);
+    for (i, sample) in fine.samples.iter().enumerate() {
+        let axis = |j: usize| (2 * j + 1) as f32 / 16.0 - 4.0;
+        assert_eq!(sample.input, [axis(i / 64), axis(i % 64)]);
+        assert!(sample.calibrated.is_finite() && sample.fixed.is_finite());
+    }
+    assert!(
+        fine.samples
+            .iter()
+            .any(|s| s.input[1] < 1.5 && s.reference >= 1.5)
+    );
+    assert!(held_out::grid(0).is_err());
+}

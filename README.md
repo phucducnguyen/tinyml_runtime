@@ -135,3 +135,15 @@ Add `--offline` to Cargo build, run, clippy and test commands when the locked
 crates are cached. This host reference implementation uses heap storage and
 floating-point scaling, including f64 for requantization. No microcontroller
 timing, energy or hardware kernel equivalence has been measured.
+
+### Check a wake threshold between grid points, 2026-12-15
+
+Run `cargo run --locked --example sensor_profile -- --fine` to export the same
+network and scales on 4,096 input pairs. These 64 × 64 bin midpoints span
+[−4, 4] on each axis and share no coordinates with the original 16 × 16
+midpoints or calibration inputs. The default export remains byte-identical.
+
+Using the second input as a cheap wake signal with cutoff 1.5 retained all
+52 float scores at or above 1.5 on the original grid. The finer grid rejects
+13 of 868 such scores. This illustrates the sensitivity of a threshold test
+to sampling resolution. Both grids use the same synthetic network.
